@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ShieldAlert, Lock, ArrowLeft, Key, Crown } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, Badge } from '@/components/ui/Card';
-import { getCurrentUser } from '@/lib/user-session';
-import { Profile, UserRole } from '@/lib/types';
+import { DEFAULT_MEMBER, STORAGE_KEYS } from '@/lib/user-session';
+import { INITIAL_PROFILES } from '@/lib/store';
+import { useIsClient, useStorageSnapshot } from '@/lib/use-storage';
+import { Profile } from '@/lib/types';
 
 interface AdminRouteGuardProps {
   children: React.ReactNode;
@@ -18,23 +19,27 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({
   children,
   requiredRole = 'admin_or_mod',
 }) => {
-  const router = useRouter();
-  const [user, setUser] = useState<Profile | null>(null);
-  const [isChecking, setIsChecking] = useState(true);
+  const isClient = useIsClient();
+  const userRaw = useStorageSnapshot(STORAGE_KEYS.USER);
+  const roleRaw = useStorageSnapshot(STORAGE_KEYS.ROLE);
 
-  useEffect(() => {
-    const activeUser = getCurrentUser();
-    setUser(activeUser);
-    setIsChecking(false);
+  const user = useMemo<Profile>(() => {
+    if (userRaw) {
+      try {
+        return JSON.parse(userRaw) as Profile;
+      } catch {
+        return DEFAULT_MEMBER;
+      }
+    }
+    if (roleRaw === 'ceo_founder') return INITIAL_PROFILES[0];
+    if (roleRaw === 'moderator') return INITIAL_PROFILES[1];
+    if (roleRaw === 'admin') {
+      return { ...INITIAL_PROFILES[1], role: 'admin', display_name: 'Platform Administrator' };
+    }
+    return DEFAULT_MEMBER;
+  }, [userRaw, roleRaw]);
 
-    const handleStorageChange = () => {
-      setUser(getCurrentUser());
-    };
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
-
-  if (isChecking) {
+  if (!isClient) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
         <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Key, ShieldCheck, CheckCircle2, AlertCircle, ArrowLeft, Lock } from 'lucide-react';
+import { Key, ShieldCheck, ArrowLeft, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, Badge } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -11,25 +11,46 @@ import { setUserRole } from '@/lib/user-session';
 export default function AdminClaimPage() {
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [roleAssigned, setRoleAssigned] = useState<'admin' | 'moderator'>('admin');
 
-  const handleClaim = () => {
-    const code = inviteCode.trim().toUpperCase();
+  const handleClaim = async () => {
+    const code = inviteCode.trim();
 
     if (!code) {
       setError('Please enter an invitation key.');
       return;
     }
 
-    if (code === 'ET-OWNER-2026-ADMIN' || code === 'ET-MOD-2026') {
-      const assigned = code.includes('ADMIN') ? 'admin' : 'moderator';
-      setError('');
+    setSubmitting(true);
+    setError('');
+
+    try {
+      const res = await fetch('/api/admin/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data?.valid) {
+        setError(
+          data?.error ||
+            'Invalid or expired Admin Invitation Key. Please request a valid key from the platform owner.'
+        );
+        return;
+      }
+
+      const assigned: 'admin' | 'moderator' = data.role === 'admin' ? 'admin' : 'moderator';
       setRoleAssigned(assigned);
       setUserRole(assigned);
       setSuccess(true);
-    } else {
-      setError('Invalid or expired Admin Invitation Key. Please request a valid key from the platform owner.');
+    } catch {
+      setError('Network error while verifying invitation key. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -54,18 +75,18 @@ export default function AdminClaimPage() {
           <h2 className="text-lg font-bold text-white">How Admin Authorization Works</h2>
           <p className="text-xs text-slate-300 leading-relaxed">
             All users (standard members, moderators, and platform admins) log in using standard authentication.
-            To elevate a normal user account to an Admin or Moderator, enter the <strong className="text-amber-400">Owner Invitation Key</strong> sent directly by the platform owner.
+            To elevate an account to Admin or Moderator, enter the <strong className="text-amber-400">Owner Invitation Key</strong>{' '}
+            issued directly by the platform owner and validated server-side.
           </p>
         </div>
 
-        {/* Default Demonstration Key Info */}
         <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl space-y-1.5 text-xs text-slate-400">
-          <div className="flex items-center justify-between font-bold text-slate-200">
-            <span>Demo Invitation Keys:</span>
-            <Badge variant="emerald">Live Sample</Badge>
-          </div>
-          <p>• Admin Key: <code className="text-emerald-400 font-mono font-bold bg-slate-900 px-2 py-0.5 rounded">ET-OWNER-2026-ADMIN</code></p>
-          <p>• Moderator Key: <code className="text-amber-400 font-mono font-bold bg-slate-900 px-2 py-0.5 rounded">ET-MOD-2026</code></p>
+          <p className="font-semibold text-slate-200">Server Configuration Required</p>
+          <p>
+            Configure <code className="text-emerald-400 font-mono bg-slate-900 px-1.5 py-0.5 rounded">ADMIN_INVITE_CODE</code>{' '}
+            and/or <code className="text-amber-400 font-mono bg-slate-900 px-1.5 py-0.5 rounded">MOD_INVITE_CODE</code>{' '}
+            in your server environment variables. No invitation secrets are ever shipped to the browser.
+          </p>
         </div>
       </Card>
 
@@ -73,7 +94,8 @@ export default function AdminClaimPage() {
       <Card className="space-y-4 p-6">
         <Input
           label="Enter Owner Invitation Key"
-          placeholder="e.g. ET-OWNER-2026-ADMIN"
+          type="password"
+          placeholder="Paste your invitation key"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value)}
           error={error}
@@ -86,14 +108,22 @@ export default function AdminClaimPage() {
               <ShieldCheck className="w-5 h-5" />
               <span className="text-sm">Verification Successful!</span>
             </div>
-            <p>Your account has been granted <span className="uppercase text-white font-extrabold">{roleAssigned}</span> access in PostgreSQL profiles table.</p>
+            <p>
+              Your session has been granted <span className="uppercase text-white font-extrabold">{roleAssigned}</span> access.
+            </p>
             <Link href="/admin" className="inline-block pt-2">
               <Button size="sm" variant="primary">Go to Moderation Console</Button>
             </Link>
           </div>
         ) : (
-          <Button variant="primary" className="w-full" onClick={handleClaim} leftIcon={<Key className="w-4 h-4" />}>
-            Verify Key & Activate Access
+          <Button
+            variant="primary"
+            className="w-full"
+            onClick={handleClaim}
+            disabled={submitting}
+            leftIcon={<Key className="w-4 h-4" />}
+          >
+            {submitting ? 'Verifying...' : 'Verify Key & Activate Access'}
           </Button>
         )}
       </Card>

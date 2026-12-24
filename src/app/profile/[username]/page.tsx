@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { User, ShieldCheck, Flame, Target, MessageSquare, UserPlus, UserCheck, Settings, Award, Globe, Edit3 } from 'lucide-react';
@@ -10,20 +10,22 @@ import { ProgressBar } from '@/components/ui/Progress';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input, Textarea } from '@/components/ui/Input';
 import { INITIAL_PROFILES, INITIAL_GOALS, Profile } from '@/lib/store';
-import { getCurrentUser, setCurrentUser } from '@/lib/user-session';
+import { DEFAULT_MEMBER, STORAGE_KEYS, setCurrentUser } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 export default function ProfilePage() {
   const params = useParams();
   const username = params.username as string;
 
-  const [currentUser, setCurrentUserSession] = useState<Profile>(getCurrentUser);
-
-  useEffect(() => {
-    setCurrentUserSession(getCurrentUser());
-    const sync = () => setCurrentUserSession(getCurrentUser());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
+  const userRaw = useStorageSnapshot(STORAGE_KEYS.USER);
+  const currentUser = useMemo<Profile>(() => {
+    if (!userRaw) return DEFAULT_MEMBER;
+    try {
+      return JSON.parse(userRaw) as Profile;
+    } catch {
+      return DEFAULT_MEMBER;
+    }
+  }, [userRaw]);
 
   const initialProfile =
     username === currentUser.username

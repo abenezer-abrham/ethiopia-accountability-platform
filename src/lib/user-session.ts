@@ -1,9 +1,22 @@
-import { Profile, INITIAL_PROFILES, UserRole, Goal, INITIAL_GOALS, GoalCheckin, INITIAL_CHECKINS, VerificationRequest, INITIAL_VERIFICATION_REQUESTS, AdminRecord } from './store';
+import {
+  Profile,
+  INITIAL_PROFILES,
+  UserRole,
+  Goal,
+  INITIAL_GOALS,
+  GoalCheckin,
+  INITIAL_CHECKINS,
+  VerificationRequest,
+  INITIAL_VERIFICATION_REQUESTS,
+  AdminRecord,
+  Launch,
+  INITIAL_LAUNCHES,
+} from './store';
 
 export type { AdminRecord };
 export const ROOT_ADMIN_EMAIL = 'abenezerabrham61@gmail.com';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   USER: 'egna_current_user',
   ROLE: 'user_role',
   GOALS: 'egna_user_goals',
@@ -11,7 +24,25 @@ const STORAGE_KEYS = {
   VERIFICATIONS: 'egna_verifications_queue',
   ADMIN_REGISTRY: 'egna_admin_registry',
   VERIFIED_EMAILS: 'egna_verified_emails',
+  LAUNCHES: 'egna_user_launches',
+  BACKED_LAUNCHES: 'egna_backed_launches',
 };
+
+/**
+ * Validates that a user-supplied URL uses http:// or https:// (blocks javascript:, data:, etc.)
+ */
+export function isSafeHttpUrl(raw?: string): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 // Initial system admin registry with Abenezer Abrham as the sole Root CEO & Admin
 export const INITIAL_ADMIN_REGISTRY: AdminRecord[] = [
@@ -396,5 +427,85 @@ export function updateVerificationRequestStatus(id: string, status: 'approved' |
     window.dispatchEvent(new Event('storage'));
   } catch (err) {
     console.error('Error updating verification status:', err);
+  }
+}
+
+/**
+ * Get all launches combining persisted user-created/updated launches with seed launches
+ */
+export function getStoredLaunches(): Launch[] {
+  if (typeof window === 'undefined') return INITIAL_LAUNCHES;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LAUNCHES);
+    if (raw) {
+      const stored: Launch[] = JSON.parse(raw);
+      return [...stored, ...INITIAL_LAUNCHES.filter(l => !stored.some(sl => sl.id === l.id))];
+    }
+  } catch (err) {
+    console.warn('Error reading stored launches:', err);
+  }
+  return INITIAL_LAUNCHES;
+}
+
+/**
+ * Save a newly created or updated launch
+ */
+export function saveLaunch(launch: Launch): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getStoredLaunches();
+    const updated = [launch, ...current.filter(l => l.id !== launch.id)];
+    localStorage.setItem(STORAGE_KEYS.LAUNCHES, JSON.stringify(updated));
+    window.dispatchEvent(new Event('storage'));
+  } catch (err) {
+    console.error('Error saving launch:', err);
+  }
+}
+
+/**
+ * Get IDs of launches backed by the current browser session
+ */
+export function getBackedLaunchIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.BACKED_LAUNCHES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch (err) {
+    console.warn('Error reading backed launches:', err);
+  }
+  return [];
+}
+
+/**
+ * Idempotently back a launch (increments backer count once per session/user)
+ */
+export function backLaunch(launchId: string): boolean {
+  if (typeof window === 'undefined' || !launchId) return false;
+  try {
+    const backed = getBackedLaunchIds();
+    if (backed.includes(launchId)) return false;
+
+    const launches = getStoredLaunches();
+    const target = launches.find(l => l.id === launchId);
+    if (!target) return false;
+    if (target.founding_slots && target.founding_backers >= target.founding_slots) {
+      return false;
+    }
+
+    const updatedLaunches = launches.map(l =>
+      l.id === launchId ? { ...l, founding_backers: l.founding_backers + 1 } : l
+    );
+    const updatedBacked = [...backed, launchId];
+
+    localStorage.setItem(STORAGE_KEYS.LAUNCHES, JSON.stringify(updatedLaunches));
+    localStorage.setItem(STORAGE_KEYS.BACKED_LAUNCHES, JSON.stringify(updatedBacked));
+    window.dispatchEvent(new Event('storage'));
+    return true;
+  } catch (err) {
+    console.error('Error backing launch:', err);
+    return false;
   }
 }

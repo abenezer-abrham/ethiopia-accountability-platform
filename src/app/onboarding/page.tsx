@@ -218,7 +218,7 @@ export default function OnboardingPage() {
               label="Display Name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g. Abebe Kebede"
+              placeholder="e.g. Dawit Bekele"
             />
 
             <Input
@@ -226,7 +226,7 @@ export default function OnboardingPage() {
               value={username}
               onChange={(e) => validateUsername(e.target.value)}
               error={usernameError}
-              placeholder="e.g. abebe_k"
+              placeholder="e.g. dawit_b"
             />
 
             <Input

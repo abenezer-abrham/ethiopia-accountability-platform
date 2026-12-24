@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 import { createServerClient } from '@supabase/ssr';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 
 // Routes that strictly require authenticated user sessions
 const STRICT_PROTECTED_ROUTES = [
@@ -16,6 +17,7 @@ const STRICT_PROTECTED_ROUTES = [
 const PUBLIC_OR_OPTIONAL_ROUTES = [
   '/',
   '/discover',
+  '/launches',
   '/communities',
   '/challenges',
   '/activity',
@@ -28,34 +30,38 @@ const AUTH_ROUTES = ['/login', '/signup'];
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  // Defensive fallback if Supabase credentials are missing at edge runtime
-  if (!supabaseUrl || !supabaseKey) {
-    // If not configured, allow public navigation in demo mode
+  // Defensive fallback if Supabase credentials are missing at edge runtime (demo mode)
+  if (!isSupabaseConfigured()) {
     return NextResponse.next();
   }
 
+  const isPublicRoute = PUBLIC_OR_OPTIONAL_ROUTES.some(
+    (route) => pathname === route || (route !== '/' && pathname.startsWith(route + '/'))
+  );
+
   try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
     // Refresh the session (keeps auth tokens alive)
     const response = await updateSession(request);
 
+    // Public pages can skip the strict redirect check after session refresh
+    if (isPublicRoute) {
+      return response;
+    }
+
     // Re-create a lightweight client to read the user from cookies
-    const supabase = createServerClient(
-      supabaseUrl,
-      supabaseKey,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll() {
-            // Handled by updateSession
-          },
+    const supabase = createServerClient(supabaseUrl, supabaseKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
         },
-      }
-    );
+        setAll() {
+          // Handled by updateSession
+        },
+      },
+    });
 
     const {
       data: { user },
@@ -81,7 +87,6 @@ export async function middleware(request: NextRequest) {
     return response;
   } catch (err) {
     console.error('Middleware auth check error:', err);
-    // On unexpected edge errors, allow public routes or fallback gracefully
     return NextResponse.next();
   }
 }
@@ -92,11 +97,10 @@ export const config = {
      * Match all request paths except:
      * - _next/static (static files)
      * - _next/image (image optimization)
-     * - favicon.ico, sitemap.xml, robots.txt
+     * - favicon.ico, sitemap.xml, robots.txt, sw.js, manifest.json
      * - public assets
      * - auth callback (must be reachable unauthenticated)
      */
-    '/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js)$|auth/callback).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|sw.js|manifest.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js)$|auth/callback).*)',
   ],
 };
-

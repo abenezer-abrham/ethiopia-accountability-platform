@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ShieldAlert,
@@ -24,9 +24,10 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Card, Badge } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { INITIAL_REPORTS, INITIAL_VERIFICATION_REQUESTS, Report } from '@/lib/store';
+import { INITIAL_REPORTS, INITIAL_VERIFICATION_REQUESTS, INITIAL_PROFILES, INITIAL_GOALS, INITIAL_CHECKINS, Report } from '@/lib/store';
 import { AdminRouteGuard } from '@/components/AdminRouteGuard';
-import { getAdminRegistry, addAdminEmail, removeAdminEmail, ROOT_ADMIN_EMAIL, AdminRecord } from '@/lib/user-session';
+import { INITIAL_ADMIN_REGISTRY, STORAGE_KEYS, addAdminEmail, removeAdminEmail, ROOT_ADMIN_EMAIL, AdminRecord } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 export default function AdminPage() {
   const [reports, setReports] = useState<Report[]>(INITIAL_REPORTS);
@@ -37,25 +38,29 @@ export default function AdminPage() {
   ]);
 
   // Admin Registry Management
-  const [adminList, setAdminList] = useState<AdminRecord[]>([]);
+  const adminRaw = useStorageSnapshot(STORAGE_KEYS.ADMIN_REGISTRY);
+  const adminList = useMemo<AdminRecord[]>(() => {
+    if (!adminRaw) return INITIAL_ADMIN_REGISTRY;
+    try {
+      const parsed: AdminRecord[] = JSON.parse(adminRaw);
+      if (!parsed.some(a => a.email.toLowerCase() === ROOT_ADMIN_EMAIL.toLowerCase())) {
+        return [INITIAL_ADMIN_REGISTRY[0], ...parsed];
+      }
+      return parsed;
+    } catch {
+      return INITIAL_ADMIN_REGISTRY;
+    }
+  }, [adminRaw]);
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<'admin' | 'moderator'>('admin');
   const [addMsg, setAddMsg] = useState('');
-
-  useEffect(() => {
-    setAdminList(getAdminRegistry());
-    const sync = () => setAdminList(getAdminRegistry());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
 
   const handleAddAdmin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmail.trim()) return;
     const ok = addAdminEmail(newEmail, newRole, newName);
     if (ok) {
-      setAdminList(getAdminRegistry());
       setAddMsg(`✓ Added ${newEmail} as ${newRole}`);
       setNewEmail('');
       setNewName('');
@@ -65,7 +70,6 @@ export default function AdminPage() {
 
   const handleRemoveAdmin = (email: string) => {
     removeAdminEmail(email);
-    setAdminList(getAdminRegistry());
   };
 
   const pendingVerifications = INITIAL_VERIFICATION_REQUESTS.filter((v) => v.status === 'pending').length;
@@ -88,7 +92,7 @@ export default function AdminPage() {
             <span>Platform Moderation & Security Admin</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Enforce community rules, review safety reports, and inspect cryptographic audit logs.
+            Enforce community rules, review safety reports, and inspect local moderation activity logs.
           </p>
         </div>
 
@@ -126,18 +130,18 @@ export default function AdminPage() {
       {/* Overview Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Card className="space-y-1">
-          <span className="text-xs text-slate-400 font-medium">Total Users</span>
-          <p className="text-xl font-bold text-slate-900 dark:text-slate-100">1,248</p>
+          <span className="text-xs text-slate-400 font-medium">Sample Profiles</span>
+          <p className="text-xl font-bold text-slate-900 dark:text-slate-100">{INITIAL_PROFILES.length}</p>
         </Card>
 
         <Card className="space-y-1">
-          <span className="text-xs text-slate-400 font-medium">Active Goals</span>
-          <p className="text-xl font-bold text-emerald-600">3,410</p>
+          <span className="text-xs text-slate-400 font-medium">Sample Goals</span>
+          <p className="text-xl font-bold text-emerald-600">{INITIAL_GOALS.length}</p>
         </Card>
 
         <Card className="space-y-1">
-          <span className="text-xs text-slate-400 font-medium">Verified Check-ins</span>
-          <p className="text-xl font-bold text-blue-500">18,920</p>
+          <span className="text-xs text-slate-400 font-medium">Sample Check-ins</span>
+          <p className="text-xl font-bold text-blue-500">{INITIAL_CHECKINS.length}</p>
         </Card>
 
         <Card className="space-y-1">

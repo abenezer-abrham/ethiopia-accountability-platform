@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Compass,
@@ -31,7 +31,8 @@ import {
   ActiveWindow
 } from '@/lib/store';
 import { inspectAndSanitizeContent } from '@/lib/link-guard';
-import { DICTIONARY, AppLanguage, getStoredLanguage } from '@/lib/i18n';
+import { DICTIONARY, AppLanguage, LANGUAGE_STORAGE_KEY } from '@/lib/i18n';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 const SUB_CITIES: SubCity[] = [
   'Bole',
@@ -64,12 +65,10 @@ const ACTIVE_WINDOWS: ActiveWindow[] = [
 ];
 
 export default function DiscoverPage() {
-  const [currentLang, setCurrentLang] = useState<AppLanguage>('en');
+  const langRaw = useStorageSnapshot(LANGUAGE_STORAGE_KEY);
+  const currentLang: AppLanguage =
+    langRaw && ['en', 'am', 'om'].includes(langRaw) ? (langRaw as AppLanguage) : 'en';
   const t = DICTIONARY[currentLang] || DICTIONARY.en;
-
-  useEffect(() => {
-    setCurrentLang(getStoredLanguage());
-  }, []);
 
   const [activeTab, setActiveTab] = useState<'communities' | 'squads'>('squads');
   const [communities, setCommunities] = useState<Community[]>(INITIAL_COMMUNITIES);
@@ -81,7 +80,7 @@ export default function DiscoverPage() {
   const [selectedSchedule, setSelectedSchedule] = useState<string>('All');
 
   const [joinedCommunitiesMap, setJoinedCommunitiesMap] = useState<Record<string, boolean>>({ 'com-1': true });
-  const [joinedSquadsMap, setJoinedSquadsMap] = useState<Record<string, boolean>>({ 'sqd-1': true });
+  const [joinedSquadsMap, setJoinedSquadsMap] = useState<Record<string, boolean>>({});
 
   // Community Request Modal State
   const [requestModalOpen, setRequestModalOpen] = useState(false);
@@ -336,7 +335,7 @@ export default function DiscoverPage() {
                           <span>{squad.active_window}</span>
                         </span>
                         <span className="font-bold text-slate-800 dark:text-slate-200">
-                          {squad.current_members_count + (isJoined ? 1 : 0)} / {squad.max_members} spots filled
+                          {Math.min(squad.max_members, squad.current_members_count + (isJoined ? 1 : 0))} / {squad.max_members} spots filled
                         </span>
                       </div>
                     </div>

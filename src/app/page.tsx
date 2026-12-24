@@ -93,13 +93,18 @@ export default function LandingPage() {
           </div>
           <h3 className="text-lg font-bold text-slate-100">Safety & Audit</h3>
           <p className="text-sm text-slate-400">
-            Enforced community moderation, audit logging, direct message rate-limiting, and zero financial scam tolerance.
+            Designed around reporting, anti-spam link checks, and moderation workflows. Full server-side enforcement and RLS activate once live database credentials are connected.
           </p>
         </Card>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 mt-20 py-8 text-center text-xs text-slate-500">
+      <footer className="border-t border-slate-800/80 mt-20 py-8 text-center text-xs text-slate-500 space-y-3">
+        <div className="flex items-center justify-center gap-6">
+          <Link href="/rules" className="hover:text-emerald-400 transition-colors">Community Rules</Link>
+          <Link href="/privacy" className="hover:text-emerald-400 transition-colors">Privacy Policy</Link>
+          <Link href="/terms" className="hover:text-emerald-400 transition-colors">Terms of Service</Link>
+        </div>
         <p>© {new Date().getFullYear()} Egna (እኛ) — Ethiopia Accountability, Learning & Community Platform</p>
       </footer>
     </div>

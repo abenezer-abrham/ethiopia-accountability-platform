@@ -1,23 +1,25 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MessageSquare, Send, ShieldAlert, CheckCheck, UserX, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, Avatar, Badge } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { INITIAL_PROFILES, Profile } from '@/lib/store';
 import { inspectAndSanitizeContent } from '@/lib/link-guard';
-import { getCurrentUser } from '@/lib/user-session';
+import { DEFAULT_MEMBER, STORAGE_KEYS } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 export default function MessagesPage() {
-  const [currentUser, setCurrentUser] = useState<Profile>(getCurrentUser);
-
-  useEffect(() => {
-    setCurrentUser(getCurrentUser());
-    const sync = () => setCurrentUser(getCurrentUser());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
+  const userRaw = useStorageSnapshot(STORAGE_KEYS.USER);
+  const currentUser = useMemo<Profile>(() => {
+    if (!userRaw) return DEFAULT_MEMBER;
+    try {
+      return JSON.parse(userRaw) as Profile;
+    } catch {
+      return DEFAULT_MEMBER;
+    }
+  }, [userRaw]);
 
   const partnerProfiles = INITIAL_PROFILES.filter((p) => p.id !== currentUser.id && p.username !== currentUser.username);
   const [selectedUser, setSelectedUser] = useState<Profile>(partnerProfiles[0] || INITIAL_PROFILES[1]);
@@ -72,7 +74,7 @@ export default function MessagesPage() {
             <span>Direct Messaging & Partner Chat</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Encrypted 1-on-1 communication with your accountability partners and squad members.
+            Private 1-on-1 chat (demo preview stored locally in your browser; not end-to-end encrypted).
           </p>
         </div>
       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ShieldCheck,
@@ -23,22 +23,25 @@ import { Card, Badge, Avatar } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Dialog } from '@/components/ui/Dialog';
 import {
+  INITIAL_VERIFICATION_REQUESTS,
   VerificationRequest,
   VerificationBadge
 } from '@/lib/store';
 import { AdminRouteGuard } from '@/components/AdminRouteGuard';
-import { getVerificationRequests, updateVerificationRequestStatus, getCurrentUser } from '@/lib/user-session';
+import { STORAGE_KEYS, updateVerificationRequestStatus, getCurrentUser } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 export default function VerificationAdminPage() {
-  const [requests, setRequests] = useState<VerificationRequest[]>([]);
+  const requestsRaw = useStorageSnapshot(STORAGE_KEYS.VERIFICATIONS);
+  const requests = useMemo<VerificationRequest[]>(() => {
+    if (!requestsRaw) return INITIAL_VERIFICATION_REQUESTS;
+    try {
+      return JSON.parse(requestsRaw) as VerificationRequest[];
+    } catch {
+      return INITIAL_VERIFICATION_REQUESTS;
+    }
+  }, [requestsRaw]);
   const [actionSuccessToast, setActionSuccessToast] = useState<string | null>(null);
-
-  useEffect(() => {
-    setRequests(getVerificationRequests());
-    const sync = () => setRequests(getVerificationRequests());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
 
   // Stats
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
@@ -47,7 +50,6 @@ export default function VerificationAdminPage() {
   const handleApprove = (req: VerificationRequest) => {
     const user = getCurrentUser();
     updateVerificationRequestStatus(req.id, 'approved', `${user.display_name} (CEO)`);
-    setRequests(getVerificationRequests());
     setActionSuccessToast(`✅ Granted ${req.badge_requested.toUpperCase()} badge to @${req.username}!`);
     setTimeout(() => setActionSuccessToast(null), 4000);
   };
@@ -55,7 +57,6 @@ export default function VerificationAdminPage() {
   const handleReject = (req: VerificationRequest) => {
     const user = getCurrentUser();
     updateVerificationRequestStatus(req.id, 'rejected', `${user.display_name} (CEO)`);
-    setRequests(getVerificationRequests());
     setActionSuccessToast(`❌ Verification request for @${req.username} rejected.`);
     setTimeout(() => setActionSuccessToast(null), 4000);
   };

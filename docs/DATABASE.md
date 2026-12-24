@@ -46,3 +46,23 @@ Stores user profile information, display name, username, region, role (`user`, `
 ### `reports` & `moderation_actions` & `audit_logs`
 - System moderation tracking for reports (spam, scam, harassment, misinformation), regex link guard violations, and moderator audit history.
 
+### `platform_admins` (Migration `20260825000000`)
+- Authoritative admin/moderator/CEO email cross-reference table seeded with `abenezerabrham61@gmail.com` (`ceo_founder`).
+- Also adds `email` and `email_verified` columns to `profiles`.
+
+### `launches` & `launch_backers` (Migration `20261224000000`)
+- `launches`: Verified-creator product launches with category/status/URL `CHECK` constraints, `founding_perks` (`JSONB`), optional `founding_price` (ETB) and `founding_slots`, `founding_backers` count, and `tags`.
+- `launch_backers`: Unique `(launch_id, backer_id)` backing ledger preventing duplicate spot claims.
+- `back_launch(p_launch_id UUID)`: Atomic `SECURITY DEFINER` RPC using `FOR UPDATE` row locking to increment backer count, enforce slot limits, and flip status to `'funded'` when sold out.
+- Adds `profiles.verification_badge` with role/badge `CHECK` constraints.
+
+---
+
+## 3. Row Level Security (RLS) Coverage
+Migration `20261224000000_launches_and_rls_policies.sql` enables RLS and defines concrete policies across **all 29 public tables**, powered by helper functions:
+- `public.is_platform_admin()`
+- `public.is_ceo_founder()`
+- `public.is_verified_creator()`
+
+Users cannot self-escalate `profiles.role` or `profiles.verification_badge`, cannot read other users' private goals/DMs/blocks/notifications, cannot vouch for their own proof submissions, and cannot publish launches without verification.
+

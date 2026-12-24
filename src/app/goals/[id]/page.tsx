@@ -104,7 +104,7 @@ export default function GoalDetailPage() {
               <span>Accountability Partner</span>
             </h3>
             <div className="flex items-center space-x-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl">
-              <Avatar name="Meron Tadesse" src="https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80" size="sm" />
+              <Avatar name="Meron Tadesse" size="sm" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold truncate">Meron Tadesse</p>
                 <p className="text-[11px] text-emerald-600 font-semibold">Active Accountability Partner</p>

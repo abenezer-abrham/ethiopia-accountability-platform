@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Home,
   Compass,
@@ -22,21 +22,27 @@ import {
   Inbox,
   Crown,
   LogOut,
+  Rocket,
   Menu,
-  Rocket
+  X
 } from 'lucide-react';
 import { Avatar, Badge } from '../ui/Card';
-import { Button } from '../ui/Button';
 import { processOfflineQueue, subscribeQueueChanges, QueuedCheckin } from '@/lib/offline-queue';
-import { DICTIONARY, AppLanguage, getStoredLanguage, setStoredLanguage } from '@/lib/i18n';
+import { DICTIONARY, AppLanguage, LANGUAGE_STORAGE_KEY, setStoredLanguage } from '@/lib/i18n';
 import { OfflineQueueModal } from '../ui/OfflineQueueModal';
-import { getCurrentUser, logoutUser } from '@/lib/user-session';
+import { DEFAULT_MEMBER, STORAGE_KEYS, logoutUser } from '@/lib/user-session';
+import { INITIAL_PROFILES } from '@/lib/store';
+import { useStorageSnapshot } from '@/lib/use-storage';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { Profile } from '@/lib/types';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
+  const router = useRouter();
 
-  const [currentLang, setCurrentLang] = useState<AppLanguage>('en');
+  const langRaw = useStorageSnapshot(LANGUAGE_STORAGE_KEY);
+  const currentLang: AppLanguage =
+    langRaw && ['en', 'am', 'om'].includes(langRaw) ? (langRaw as AppLanguage) : 'en';
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof window !== 'undefined') {
       const storedTheme = localStorage.getItem('theme');
@@ -48,7 +54,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [isOnline, setIsOnline] = useState(true);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [offlineQueueOpen, setOfflineQueueOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [queuedItems, setQueuedItems] = useState<QueuedCheckin[]>([]);
+  const isDemoMode = !isSupabaseConfigured();
 
   // Retractable Sidebar State
   const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -61,29 +69,33 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const t = DICTIONARY[currentLang] || DICTIONARY.en;
 
-  // Current logged in user state (dynamically resolves role or defaults to standard user)
-  const [user, setUser] = useState<Profile>(getCurrentUser);
-
-  useEffect(() => {
-    const syncUser = () => {
-      setUser(getCurrentUser());
-    };
-    syncUser();
-    window.addEventListener('storage', syncUser);
-    return () => window.removeEventListener('storage', syncUser);
-  }, []);
+  // Current logged in user state (reactively synced from localStorage)
+  const userRaw = useStorageSnapshot(STORAGE_KEYS.USER);
+  const roleRaw = useStorageSnapshot(STORAGE_KEYS.ROLE);
+  const user = useMemo<Profile>(() => {
+    if (userRaw) {
+      try {
+        return JSON.parse(userRaw) as Profile;
+      } catch {
+        return DEFAULT_MEMBER;
+      }
+    }
+    if (roleRaw === 'ceo_founder') return INITIAL_PROFILES[0];
+    if (roleRaw === 'moderator') return INITIAL_PROFILES[1];
+    if (roleRaw === 'admin') {
+      return { ...INITIAL_PROFILES[1], role: 'admin', display_name: 'Platform Administrator' };
+    }
+    return DEFAULT_MEMBER;
+  }, [userRaw, roleRaw]);
 
   const isExecutiveOrAdmin = user.role === 'ceo_founder' || user.role === 'moderator' || user.role === 'admin';
 
   useEffect(() => {
-    const lang = getStoredLanguage();
-    setCurrentLang(lang);
-    document.documentElement.lang = lang;
-    document.documentElement.setAttribute('data-lang', lang);
-  }, []);
+    document.documentElement.lang = currentLang;
+    document.documentElement.setAttribute('data-lang', currentLang);
+  }, [currentLang]);
 
   const handleLanguageChange = (newLang: AppLanguage) => {
-    setCurrentLang(newLang);
     setStoredLanguage(newLang);
   };
 
@@ -112,6 +124,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [syncToast, setSyncToast] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
+        console.warn('Service worker registration failed:', err);
+      });
+    }
+
     const unsubscribe = subscribeQueueChanges((items) => {
       setQueuedItems(items);
     });
@@ -152,7 +170,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     { label: 'Claim Admin Key', href: '/admin/claim', icon: Key },
   ];
 
-  const isPublicPage = pathname === '/' || pathname === '/signup' || pathname === '/login' || pathname === '/onboarding';
+  const isPublicPage =
+    pathname === '/' ||
+    pathname === '/signup' ||
+    pathname === '/login' ||
+    pathname === '/onboarding' ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname === '/rules';
 
   if (isPublicPage) {
     return (
@@ -360,7 +385,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={() => {
                   logoutUser();
-                  window.location.href = '/login';
+                  router.push('/login');
                 }}
                 className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors cursor-pointer shrink-0"
                 title="Sign Out"
@@ -396,7 +421,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="hidden md:flex items-center space-x-2 text-xs font-medium text-slate-500">
               <span>Ethiopian Accountability Platform</span>
               <span>•</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Production Alpha</span>
+              <span className={isDemoMode ? 'text-amber-500 font-semibold' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
+                {isDemoMode ? 'Demo Preview' : 'Live Beta'}
+              </span>
               {user.role === 'ceo_founder' && (
                 <span className="text-amber-400 font-bold flex items-center space-x-1 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-800">
                   <Crown className="w-3 h-3 text-amber-400" />
@@ -524,10 +551,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
         </header>
 
+        {/* Persistent Demo Data Banner when live Supabase is not connected */}
+        {isDemoMode && (
+          <div className="bg-amber-950/90 border-b border-amber-700/50 text-amber-100 px-4 py-1.5 text-[11px] font-medium flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>Demo data preview:</strong> Accounts, messages, and launches run locally in your browser. Real payments and live authentication are disabled.
+            </span>
+            <div className="flex items-center gap-3 text-amber-300 underline shrink-0">
+              <Link href="/rules">Rules</Link>
+              <Link href="/privacy">Privacy</Link>
+              <Link href="/terms">Terms</Link>
+            </div>
+          </div>
+        )}
+
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-6xl w-full mx-auto animate-fade-in">
           {children}
         </main>
+        <footer className="hidden md:flex items-center justify-between px-8 py-4 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
+          <span>© {new Date().getFullYear()} Egna (እኛ)</span>
+          <div className="flex items-center gap-4">
+            <Link href="/rules" className="hover:text-emerald-500">Community Rules</Link>
+            <Link href="/privacy" className="hover:text-emerald-500">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-emerald-500">Terms</Link>
+          </div>
+        </footer>
       </div>
 
       {/* Offline Queue Modal */}
@@ -541,26 +590,90 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }}
       />
 
-      {/* Mobile Bottom Navigation (Fixed) */}
+      {/* Mobile "More" Navigation Sheet */}
+      {mobileMoreOpen && (
+        <div className="md:hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-end" onClick={() => setMobileMoreOpen(false)}>
+          <div
+            className="w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-2xl p-5 space-y-4 max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">More Pages</span>
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setMobileMoreOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: t.nav.goals, href: '/goals', icon: Target },
+                { label: t.nav.activity, href: '/activity', icon: Activity },
+                { label: t.nav.challenges, href: '/challenges', icon: Trophy },
+                { label: t.nav.messages, href: '/messages', icon: MessageSquare },
+                { label: t.nav.profile, href: `/profile/${user.username}`, icon: Home },
+                { label: t.nav.settings, href: '/settings/profile', icon: Key },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMoreOpen(false)}
+                    className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    <Icon className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-center gap-5 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+              <Link href="/rules" onClick={() => setMobileMoreOpen(false)} className="hover:text-emerald-500">Rules</Link>
+              <Link href="/privacy" onClick={() => setMobileMoreOpen(false)} className="hover:text-emerald-500">Privacy</Link>
+              <Link href="/terms" onClick={() => setMobileMoreOpen(false)} className="hover:text-emerald-500">Terms</Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation (Fixed) — Home, Discover, Launches, Messages, More */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 z-50 flex items-center justify-around py-2 px-1">
-        {navItems.slice(0, 5).map((item) => {
+        {[
+          { label: t.nav.home, href: '/home', icon: Home },
+          { label: t.nav.discover, href: '/discover', icon: Compass },
+          { label: t.nav.launches, href: '/launches', icon: Rocket },
+          { label: t.nav.messages, href: '/messages', icon: MessageSquare },
+        ].map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(item.href + '/');
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center space-y-1 py-1 px-3 rounded-lg text-[10px] font-medium transition-colors ${
+              className={`flex flex-col items-center space-y-1 py-1 px-2.5 rounded-lg text-[10px] font-medium transition-colors ${
                 active
                   ? 'text-emerald-600 dark:text-emerald-400 font-bold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Icon className={`w-5 h-5 ${active ? 'scale-110' : ''}`} />
-              <span>{item.label}</span>
+              <span className="truncate max-w-[60px]">{item.label}</span>
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen(true)}
+          aria-label="More pages"
+          className="flex flex-col items-center space-y-1 py-1 px-2.5 rounded-lg text-[10px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+        >
+          <Menu className="w-5 h-5" />
+          <span>More</span>
+        </button>
       </nav>
     </div>
   );

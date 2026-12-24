@@ -8,13 +8,15 @@ import { Button } from '@/components/ui/Button';
 import { Card, Badge, Avatar } from '@/components/ui/Card';
 import { ProgressBar } from '@/components/ui/Progress';
 import { INITIAL_CHALLENGES, INITIAL_PROFILES } from '@/lib/store';
+import { isDateExpiredEAT } from '@/lib/ethiopia-time';
 
 export default function ChallengeDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const challenge = INITIAL_CHALLENGES.find(c => c.id === id) || INITIAL_CHALLENGES[0];
+  const expired = isDateExpiredEAT(challenge.end_date);
 
-  const [joined, setJoined] = useState(true);
+  const [joined, setJoined] = useState(false);
 
   const leaderboard = [
     { rank: 1, profile: INITIAL_PROFILES[0], progress: 14, target: 30 },
@@ -38,8 +40,8 @@ export default function ChallengeDetailPage() {
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">{challenge.description}</p>
           </div>
 
-          <Button variant={joined ? 'outline' : 'primary'} onClick={() => setJoined(!joined)}>
-            {joined ? 'You are Participating' : 'Join Challenge'}
+          <Button variant={expired || joined ? 'outline' : 'primary'} disabled={expired} onClick={() => setJoined(!joined)}>
+            {expired ? 'Challenge Ended' : joined ? 'You are Participating' : 'Join Challenge'}
           </Button>
         </div>
       </Card>

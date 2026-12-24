@@ -6,7 +6,7 @@ import { User, Settings, Save, CheckCircle2, ArrowLeft, Upload, MapPin, Sparkles
 import { Button } from '@/components/ui/Button';
 import { Card, Badge, Avatar } from '@/components/ui/Card';
 import { Input, Textarea } from '@/components/ui/Input';
-import { getCurrentUser, setCurrentUser, markEmailVerified, isEmailVerified } from '@/lib/user-session';
+import { getCurrentUser, setCurrentUser, markEmailVerified, isEmailVerified, STORAGE_KEYS, logoutUser } from '@/lib/user-session';
 import { Profile } from '@/lib/types';
 
 const ETHIOPIAN_REGIONS = [
@@ -37,6 +37,7 @@ export default function SettingsProfilePage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpMsg, setOtpMsg] = useState('');
+  const [expectedDemoOtp, setExpectedDemoOtp] = useState<string | null>(null);
   const [bio, setBio] = useState(profile.bio || '');
   const [location, setLocation] = useState(profile.location_region || 'Addis Ababa');
   const [experience, setExperience] = useState(profile.experience_summary || '');
@@ -45,19 +46,25 @@ export default function SettingsProfilePage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const handleSendOtp = () => {
-    if (!email) return;
+    if (!email.trim()) return;
+    const array = new Uint32Array(1);
+    crypto.getRandomValues(array);
+    const code = String(100000 + (array[0] % 900000));
+    setExpectedDemoOtp(code);
     setOtpSent(true);
-    setOtpMsg('✓ 6-digit confirmation code sent to your email.');
+    setOtpCode('');
+    setOtpMsg(`Demo preview mode (no SMTP configured): your temporary verification code is ${code}.`);
   };
 
   const handleVerifyOtp = () => {
-    if (otpCode.length >= 4 || otpCode === '123456') {
+    if (expectedDemoOtp && otpCode.trim() === expectedDemoOtp) {
       markEmailVerified(email);
       setIsVerified(true);
       setOtpSent(false);
-      setOtpMsg('✓ Email successfully verified!');
+      setExpectedDemoOtp(null);
+      setOtpMsg('✓ Email verified for this local session.');
     } else {
-      setOtpMsg('Please enter a valid confirmation code.');
+      setOtpMsg('Invalid verification code. Please check the 6-digit code and try again.');
     }
   };
 
@@ -112,7 +119,7 @@ export default function SettingsProfilePage() {
               Profile Photo URL
             </label>
             <Input
-              placeholder="https://images.unsplash.com/..."
+              placeholder="https://example.com/your-photo.jpg (leave blank for initials)"
               value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
               leftIcon={<Upload className="w-4 h-4" />}
@@ -187,7 +194,7 @@ export default function SettingsProfilePage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Display Name"
-            placeholder="e.g. Abebe Kebede"
+            placeholder="e.g. Dawit Bekele"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
           />
@@ -246,6 +253,29 @@ export default function SettingsProfilePage() {
             Save Changes
           </Button>
         </div>
+      </Card>
+
+      {/* Danger Zone: Account & Data Deletion */}
+      <Card className="p-6 border-red-200 dark:border-red-900/50 space-y-3">
+        <h2 className="text-sm font-bold text-red-600 dark:text-red-400">Delete Account & Local Data</h2>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Clears your profile, saved goals, check-ins, backed launches, and session data stored in this browser.
+          Once live Supabase accounts are connected, this control will permanently delete your server-side records as well.
+        </p>
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => {
+            if (typeof window === 'undefined') return;
+            const confirmed = window.confirm('Delete all local Egna account and activity data from this browser?');
+            if (!confirmed) return;
+            Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+            logoutUser();
+            window.location.assign('/login');
+          }}
+        >
+          Delete Local Account Data
+        </Button>
       </Card>
     </div>
   );

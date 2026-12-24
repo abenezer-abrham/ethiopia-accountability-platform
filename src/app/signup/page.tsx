@@ -3,14 +3,16 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Mail, Lock, User, Sparkles, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Mail, Lock, User, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Card, Badge } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { createClient } from '@/lib/supabase/client';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 
 export default function SignUpPage() {
   const router = useRouter();
+  const supabaseReady = isSupabaseConfigured();
   const supabase = createClient();
 
   const [email, setEmail] = useState('');
@@ -22,6 +24,7 @@ export default function SignUpPage() {
   const [error, setError] = useState('');
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   // OAuth Sign Up
   const handleOAuthSignUp = async (provider: 'google' | 'github' | 'apple') => {
@@ -31,8 +34,14 @@ export default function SignUpPage() {
       localStorage.setItem('user_role', 'user');
     }
 
+    if (!supabaseReady) {
+      router.push('/onboarding');
+      setOauthLoading(null);
+      return;
+    }
+
     try {
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: provider === 'apple' ? 'apple' : provider,
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
@@ -40,11 +49,10 @@ export default function SignUpPage() {
       });
 
       if (oauthError) {
-        console.warn('OAuth provider fallback in demo:', oauthError.message);
-        router.push('/onboarding');
+        setError('Unable to start social sign-up right now. Please try with email.');
       }
     } catch {
-      router.push('/onboarding');
+      setError('Unable to connect to authentication service. Please try again.');
     } finally {
       setOauthLoading(null);
     }
@@ -64,7 +72,18 @@ export default function SignUpPage() {
       return;
     }
 
+    if (!consentAccepted) {
+      setError('Please confirm you are at least 16 years old and agree to the Privacy Policy, Terms, and Community Rules.');
+      setLoading(false);
+      return;
+    }
+
     try {
+      if (!supabaseReady) {
+        router.push('/onboarding');
+        return;
+      }
+
       if (authMethod === 'password') {
         if (!password || password.length < 6) {
           setError('Password must be at least 6 characters.');
@@ -72,7 +91,7 @@ export default function SignUpPage() {
           return;
         }
 
-        const { data, error: signUpError } = await supabase.auth.signUp({
+        const { error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -83,10 +102,6 @@ export default function SignUpPage() {
         });
 
         if (signUpError) {
-          if (signUpError.message.includes('fetch') || signUpError.message.includes('not configured')) {
-            router.push('/onboarding');
-            return;
-          }
           setError(signUpError.message);
           setLoading(false);
         } else {
@@ -97,7 +112,7 @@ export default function SignUpPage() {
         const { error: magicError } = await supabase.auth.signInWithOtp({
           email,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/onboarding`,
           },
         });
 
@@ -110,7 +125,8 @@ export default function SignUpPage() {
         }
       }
     } catch {
-      router.push('/onboarding');
+      setError('Unable to reach authentication service. Please try again.');
+      setLoading(false);
     }
   };
 
@@ -240,7 +256,7 @@ export default function SignUpPage() {
 
               <Input
                 label="Full Name / Display Name"
-                placeholder="e.g. Abebe Kebede"
+                placeholder="e.g. Dawit Bekele"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 leftIcon={<User className="w-4 h-4" />}
@@ -277,6 +293,22 @@ export default function SignUpPage() {
                 </div>
               )}
 
+              <label className="flex items-start gap-2.5 text-[11px] text-slate-300 leading-relaxed cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-700 bg-slate-800 text-emerald-500"
+                  required
+                />
+                <span>
+                  I am at least <strong>16 years old</strong> and agree to the{' '}
+                  <Link href="/privacy" className="text-emerald-400 underline">Privacy Policy</Link>,{' '}
+                  <Link href="/terms" className="text-emerald-400 underline">Terms</Link>, and{' '}
+                  <Link href="/rules" className="text-emerald-400 underline">Community Rules</Link>.
+                </span>
+              </label>
+
               <Button
                 type="submit"
                 variant="primary"
@@ -284,7 +316,13 @@ export default function SignUpPage() {
                 disabled={loading}
                 rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {loading ? 'Creating Account...' : authMethod === 'password' ? 'Sign Up & Continue' : 'Send Magic Link'}
+                {loading
+                  ? 'Creating Account...'
+                  : !supabaseReady
+                  ? 'Try Demo Onboarding'
+                  : authMethod === 'password'
+                  ? 'Sign Up & Continue'
+                  : 'Send Magic Link'}
               </Button>
             </form>
           )}

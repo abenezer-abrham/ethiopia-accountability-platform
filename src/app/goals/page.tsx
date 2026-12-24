@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Target, Plus, Flame, CheckCircle2, Calendar, Lock, Globe, Users, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -8,19 +8,22 @@ import { Card, Badge } from '@/components/ui/Card';
 import { Input, Textarea } from '@/components/ui/Input';
 import { Dialog } from '@/components/ui/Dialog';
 import { ProgressBar } from '@/components/ui/Progress';
-import { Goal } from '@/lib/store';
-import { getStoredGoals, saveGoal, getCurrentUser } from '@/lib/user-session';
+import { Goal, INITIAL_GOALS } from '@/lib/store';
+import { STORAGE_KEYS, saveGoal, getCurrentUser } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 
 export default function GoalsPage() {
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const goalsRaw = useStorageSnapshot(STORAGE_KEYS.GOALS);
+  const goals = useMemo<Goal[]>(() => {
+    if (!goalsRaw) return INITIAL_GOALS;
+    try {
+      const userGoals: Goal[] = JSON.parse(goalsRaw);
+      return [...userGoals, ...INITIAL_GOALS.filter(g => !userGoals.some(ug => ug.id === g.id))];
+    } catch {
+      return INITIAL_GOALS;
+    }
+  }, [goalsRaw]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-
-  useEffect(() => {
-    setGoals(getStoredGoals());
-    const sync = () => setGoals(getStoredGoals());
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
 
   // Form State for Multi-step creation
   const [newTitle, setNewTitle] = useState('');
@@ -53,7 +56,6 @@ export default function GoalsPage() {
     };
 
     saveGoal(created);
-    setGoals(getStoredGoals());
     setIsCreateOpen(false);
     setNewTitle('');
     setNewDesc('');
@@ -79,8 +81,20 @@ export default function GoalsPage() {
       </div>
 
       {/* Goal Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {goals.map((goal) => {
+      {goals.length === 0 ? (
+        <Card className="p-10 text-center space-y-3">
+          <Target className="w-8 h-8 text-slate-400 mx-auto" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">No goals yet</h3>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            Start with one small, repeatable daily routine you can actually complete every day.
+          </p>
+          <Button variant="primary" size="sm" onClick={() => setIsCreateOpen(true)} leftIcon={<Plus className="w-4 h-4" />}>
+            Create your first goal
+          </Button>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {goals.map((goal) => {
           const current = goal.current_value || 0;
           const target = goal.target_value || 100;
           return (
@@ -129,7 +143,8 @@ export default function GoalsPage() {
             </Card>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {/* Multi-step Create Goal Dialog */}
       <Dialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Create New Goal">

@@ -129,8 +129,8 @@ export const DICTIONARY: Record<AppLanguage, Translations> = {
       proofUploadLabel: 'Photo / Screenshot Proof',
       uploadButton: 'Upload & Compress Photo',
       compressionStats: 'Bandwidth Saved',
-      exifValid: 'EXIF Timestamp Verified',
-      aiVerification: 'AI Pre-Screen Match',
+      exifValid: 'Capture Date Checked Locally',
+      aiVerification: 'Local File Check',
       privacyBlurLabel: 'Privacy Anonymization',
       privacyBlurButton: 'Auto-Blur Face / Sensitive Areas',
       shareWithSquad: 'Share with My 5-Person Squad',
@@ -206,8 +206,8 @@ export const DICTIONARY: Record<AppLanguage, Translations> = {
       proofUploadLabel: 'የማረጋገጫ ፎቶ / ምስል',
       uploadButton: 'ፎቶ ምረጥና መጠን ቀንስ',
       compressionStats: 'የተቆጠበ ዳታ',
-      exifValid: 'የፎቶው ሰዓት ተረጋግጧል',
-      aiVerification: 'በአይ (AI) የተረጋገጠ',
+      exifValid: 'የፎቶው ሰዓት ተፈትሿል',
+      aiVerification: 'የአካባቢ ፋይል ፍተሻ',
       privacyBlurLabel: 'የግላዊነት ጥበቃ',
       privacyBlurButton: 'ፊትን ወይም የግል ቦታን ደብዝዝ',
       shareWithSquad: 'ለ 5-ሰው ስኳድ ቡድኔ አጋራ',
@@ -321,7 +321,7 @@ export const DICTIONARY: Record<AppLanguage, Translations> = {
   },
 };
 
-const LANGUAGE_STORAGE_KEY = 'egna_selected_language';
+export const LANGUAGE_STORAGE_KEY = 'egna_selected_language';
 
 export function getStoredLanguage(): AppLanguage {
   if (typeof window === 'undefined') return 'en';
@@ -338,5 +338,6 @@ export function setStoredLanguage(lang: AppLanguage): void {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
     document.documentElement.lang = lang;
     document.documentElement.setAttribute('data-lang', lang);
+    window.dispatchEvent(new Event('storage'));
   } catch {}
 }

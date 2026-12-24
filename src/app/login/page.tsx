@@ -3,18 +3,21 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowRight, Mail, Lock, AlertCircle, CheckCircle2, Eye, EyeOff, Sparkles, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Mail, Lock, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import { createClient } from '@/lib/supabase/client';
-
+import { getSafeRedirectPath, isSupabaseConfigured } from '@/lib/supabase/config';
 import { loginWithEmailCrossReference, ROOT_ADMIN_EMAIL } from '@/lib/user-session';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get('next') ?? '/home';
+  const next = getSafeRedirectPath(searchParams.get('next'), '/home');
+  const supabaseReady = isSupabaseConfigured();
+  const demoModeEnabled =
+    !supabaseReady && process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== 'false';
   const supabase = createClient();
 
   const [email, setEmail] = useState('');
@@ -22,7 +25,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(searchParams.get('error') ?? '');
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
 
@@ -30,6 +33,12 @@ function LoginForm() {
   const handleOAuthLogin = async (provider: 'google' | 'github' | 'apple') => {
     setOauthLoading(provider);
     setError('');
+
+    if (!supabaseReady) {
+      setError('OAuth sign-in requires Supabase environment variables. Use demo mode below to preview.');
+      setOauthLoading(null);
+      return;
+    }
 
     try {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
@@ -40,12 +49,10 @@ function LoginForm() {
       });
 
       if (oauthError) {
-        console.warn('OAuth provider not configured in Supabase, using demo session:', oauthError.message);
-        router.push(next);
+        setError('Unable to start social sign-in. Please check provider configuration or use email.');
       }
-    } catch (err) {
-      console.warn('OAuth fallback to demo mode:', err);
-      router.push(next);
+    } catch {
+      setError('Unable to connect to authentication service. Please try again.');
     } finally {
       setOauthLoading(null);
     }
@@ -56,60 +63,84 @@ function LoginForm() {
     setLoading(true);
     setError('');
 
-    if (!email) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
       setError('Please enter your email address.');
       setLoading(false);
       return;
     }
 
+    if (authMethod === 'password' && supabaseReady && !password) {
+      setError('Please enter your password.');
+      setLoading(false);
+      return;
+    }
+
     try {
-      // 1. Cross reference with Admin / CEO database table
-      const profile = loginWithEmailCrossReference(email);
-
-      if (authMethod === 'password') {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password: password || 'TestPass123!',
-        });
-
-        if (signInError && !signInError.message.includes('fetch') && !signInError.message.includes('Invalid login credentials')) {
-          setError(signInError.message);
+      // Demo-only mode when Supabase is not configured in this environment
+      if (!supabaseReady) {
+        if (!demoModeEnabled) {
+          setError('Authentication is not configured yet. Please contact the platform administrator.');
           setLoading(false);
           return;
         }
+        const profile = loginWithEmailCrossReference(normalizedEmail);
+        router.push(profile.role === 'ceo_founder' || profile.role === 'admin' ? '/admin' : next);
+        router.refresh();
+        return;
+      }
+
+      if (authMethod === 'password') {
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+
+        if (signInError || !data.user) {
+          setError('Invalid email or password. Please try again.');
+          setLoading(false);
+          return;
+        }
+
+        // Only hydrate local profile state AFTER Supabase verifies credentials
+        const profile = loginWithEmailCrossReference(
+          data.user.email || normalizedEmail,
+          data.user.user_metadata?.display_name
+        );
 
         router.push(profile.role === 'ceo_founder' || profile.role === 'admin' ? '/admin' : next);
         router.refresh();
       } else {
         const { error: magicError } = await supabase.auth.signInWithOtp({
-          email,
+          email: normalizedEmail,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
           },
         });
 
-        if (magicError && !magicError.message.includes('fetch')) {
-          setError(magicError.message);
+        if (magicError) {
+          setError('Could not send magic link right now. Please try again.');
           setLoading(false);
-        } else {
-          setMagicLinkSent(true);
-          setLoading(false);
+          return;
         }
+
+        setMagicLinkSent(true);
       }
     } catch {
-      router.push(next);
+      setError('Authentication service is temporarily unavailable. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Quick One-Click Admin & Member Login helper
+  // Quick One-Click Demo Login (only available when Supabase is not configured)
   const handleQuickDemoLogin = (role: 'ceo' | 'moderator' | 'user') => {
+    if (!demoModeEnabled) return;
     setLoading(true);
     setError('');
 
     if (role === 'ceo') {
-      const ceoProfile = loginWithEmailCrossReference(ROOT_ADMIN_EMAIL, 'Abenezer Abrham');
+      loginWithEmailCrossReference(ROOT_ADMIN_EMAIL, 'Abenezer Abrham');
       router.push('/admin');
     } else if (role === 'moderator') {
       loginWithEmailCrossReference('meron.tadesse@egna.et', 'Meron Tadesse');
@@ -139,6 +170,11 @@ function LoginForm() {
 
         {/* Auth Form Card */}
         <Card className="bg-slate-900 border-slate-800 p-6 space-y-5 shadow-2xl">
+          {!supabaseReady && (
+            <div className="p-3 rounded-xl bg-amber-950/70 border border-amber-700/60 text-amber-200 text-xs leading-relaxed">
+              <strong>Demo Preview Mode:</strong> Live authentication is not connected yet. Clicking below opens local browser preview data — no real account or password is stored.
+            </div>
+          )}
           {/* OAuth Social Buttons */}
           <div className="space-y-2.5">
             <button
@@ -257,7 +293,7 @@ function LoginForm() {
                 required
               />
 
-              {authMethod === 'password' && (
+              {authMethod === 'password' && supabaseReady && (
                 <div className="space-y-1">
                   <div className="relative">
                     <Input
@@ -272,10 +308,16 @@ function LoginForm() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-8 text-slate-400 hover:text-slate-200 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <span className="text-[11px] text-slate-400">
+                      Password reset activates with live email SMTP
+                    </span>
                   </div>
                 </div>
               )}
@@ -287,41 +329,49 @@ function LoginForm() {
                 disabled={loading}
                 rightIcon={<ArrowRight className="w-4 h-4" />}
               >
-                {loading ? 'Authenticating...' : authMethod === 'password' ? 'Log In' : 'Send Magic Link'}
+                {loading
+                  ? 'Opening...'
+                  : !supabaseReady
+                  ? 'Try Demo Preview'
+                  : authMethod === 'password'
+                  ? 'Log In'
+                  : 'Send Magic Link'}
               </Button>
             </form>
           )}
 
-          {/* Quick Demo Login Preset Bar */}
-          <div className="pt-3 border-t border-slate-800 space-y-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block text-center">
-              ⚡ Quick Demo One-Click Sign In
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('ceo')}
-                className="p-2 rounded-lg bg-amber-950/60 border border-amber-800 text-[11px] font-bold text-amber-300 hover:bg-amber-900/60 transition-colors text-center cursor-pointer"
-                title="Log in as Abenezer Abrham (CEO / Founder)"
-              >
-                👑 Abenezer (CEO)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('moderator')}
-                className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-800 text-[11px] font-bold text-emerald-300 hover:bg-emerald-900/60 transition-colors text-center cursor-pointer"
-              >
-                🛡️ Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('user')}
-                className="p-2 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 hover:bg-slate-700 transition-colors text-center cursor-pointer"
-              >
-                👤 Member
-              </button>
+          {/* Quick Demo Login Preset Bar (hidden when live Supabase auth is active) */}
+          {demoModeEnabled && (
+            <div className="pt-3 border-t border-slate-800 space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block text-center">
+                Local Demo Preview (Supabase not configured)
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('ceo')}
+                  className="p-2 rounded-lg bg-amber-950/60 border border-amber-800 text-[11px] font-bold text-amber-300 hover:bg-amber-900/60 transition-colors text-center cursor-pointer"
+                  title="Preview as Abenezer Abrham (CEO / Founder)"
+                >
+                  👑 CEO Demo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('moderator')}
+                  className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-800 text-[11px] font-bold text-emerald-300 hover:bg-emerald-900/60 transition-colors text-center cursor-pointer"
+                >
+                  🛡️ Admin Demo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('user')}
+                  className="p-2 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 hover:bg-slate-700 transition-colors text-center cursor-pointer"
+                >
+                  👤 Member
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="pt-2 text-center text-xs text-slate-400">
             Don&apos;t have an account yet?{' '}

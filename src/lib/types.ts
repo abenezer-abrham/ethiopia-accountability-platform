@@ -109,6 +109,8 @@ export interface Launch {
   status: 'active' | 'funded' | 'closed';
   launched_at: string;
   tags: string[];
+  is_sample?: boolean;            // true for preview/concept entries
+  payments_enabled?: boolean;     // always false until local checkout + refunds are live
 }
 
 export interface AdminRecord {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -25,39 +25,67 @@ import {
   INITIAL_CHECKINS,
   INITIAL_POSTS,
   INITIAL_SQUADS,
+  INITIAL_PROFILES,
   calculateStreak,
+  Goal,
   GoalCheckin
 } from '@/lib/store';
+import { formatEthiopiaDisplayDate, getEthiopiaDateString } from '@/lib/ethiopia-time';
 import { compressImageFile, CompressionResult } from '@/lib/image-compression';
 import { validateProofImage, ExifValidationResult } from '@/lib/exif-validator';
 import { preScreenProofWithAI, AiScreeningResult } from '@/lib/ai-screening';
 import { enqueueCheckin } from '@/lib/offline-queue';
 import { ImagePrivacyEditor } from '@/components/ui/ImagePrivacyEditor';
 import { ProofAuditSection } from '@/components/ProofAuditSection';
-import { DICTIONARY, AppLanguage, getStoredLanguage } from '@/lib/i18n';
+import { DICTIONARY, AppLanguage, LANGUAGE_STORAGE_KEY } from '@/lib/i18n';
 import confetti from 'canvas-confetti';
-import { getCurrentUser, getStoredCheckins, saveCheckin } from '@/lib/user-session';
+import { DEFAULT_MEMBER, STORAGE_KEYS, saveCheckin } from '@/lib/user-session';
+import { useStorageSnapshot } from '@/lib/use-storage';
 import { Profile } from '@/lib/types';
 
 export default function HomePage() {
-  const [currentLang, setCurrentLang] = useState<AppLanguage>('en');
+  const langRaw = useStorageSnapshot(LANGUAGE_STORAGE_KEY);
+  const currentLang: AppLanguage =
+    langRaw && ['en', 'am', 'om'].includes(langRaw) ? (langRaw as AppLanguage) : 'en';
   const t = DICTIONARY[currentLang] || DICTIONARY.en;
-  const [currentUser, setCurrentUser] = useState<Profile>(getCurrentUser);
 
-  useEffect(() => {
-    setCurrentLang(getStoredLanguage());
-    setCurrentUser(getCurrentUser());
-    setCheckins(getStoredCheckins());
+  const userRaw = useStorageSnapshot(STORAGE_KEYS.USER);
+  const currentUser = useMemo<Profile>(() => {
+    if (!userRaw) return DEFAULT_MEMBER;
+    try {
+      return JSON.parse(userRaw) as Profile;
+    } catch {
+      return DEFAULT_MEMBER;
+    }
+  }, [userRaw]);
 
-    const sync = () => {
-      setCurrentUser(getCurrentUser());
-      setCheckins(getStoredCheckins());
-    };
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
+  const goalsRaw = useStorageSnapshot(STORAGE_KEYS.GOALS);
+  const activeGoals = useMemo<Goal[]>(() => {
+    if (!goalsRaw) return INITIAL_GOALS;
+    try {
+      const stored: Goal[] = JSON.parse(goalsRaw);
+      return [...stored, ...INITIAL_GOALS.filter(g => !stored.some(ug => ug.id === g.id))];
+    } catch {
+      return INITIAL_GOALS;
+    }
+  }, [goalsRaw]);
 
-  const [checkins, setCheckins] = useState<GoalCheckin[]>([]);
+  const checkinsRaw = useStorageSnapshot(STORAGE_KEYS.CHECKINS);
+  const checkins = useMemo<GoalCheckin[]>(() => {
+    if (!checkinsRaw) return INITIAL_CHECKINS;
+    try {
+      const stored: GoalCheckin[] = JSON.parse(checkinsRaw);
+      return [...stored, ...INITIAL_CHECKINS.filter(c => !stored.some(uc => uc.id === c.id))];
+    } catch {
+      return INITIAL_CHECKINS;
+    }
+  }, [checkinsRaw]);
+
+  const squadMembers = useMemo(() => {
+    const others = INITIAL_PROFILES.filter((p) => p.id !== currentUser.id && p.username !== currentUser.username);
+    return [currentUser, ...others].slice(0, INITIAL_SQUADS[0].current_members_count);
+  }, [currentUser]);
+
   const [selectedRoutine, setSelectedRoutine] = useState<{ goalId: string; routineId: string; title: string; category?: string } | null>(null);
   const [checkinNote, setCheckinNote] = useState('');
   
@@ -71,7 +99,7 @@ export default function HomePage() {
   const [targetSquadId, setTargetSquadId] = useState('sqd-1');
   const [shareAudience, setShareAudience] = useState<'squad' | 'public' | 'private'>('squad');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getEthiopiaDateString();
 
   const isCheckedInToday = (routineId: string) => {
     return checkins.some(c => c.routine_id === routineId && c.scheduled_date === todayStr && c.status === 'completed');
@@ -157,7 +185,6 @@ export default function HomePage() {
       });
     }
 
-    setCheckins(getStoredCheckins());
     setSelectedRoutine(null);
 
     // Trigger celebration micro-animation
@@ -183,7 +210,7 @@ export default function HomePage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-            {t.home.todaySummary}, {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}.
+            {t.home.todaySummary}, {formatEthiopiaDisplayDate()}.
           </p>
         </div>
 
@@ -271,42 +298,53 @@ export default function HomePage() {
           </div>
 
           <div className="space-y-4">
-            {INITIAL_GOALS.map((goal) => {
-              const currentVal = goal.current_value || 0;
-              const targetVal = goal.target_value || 100;
-              return (
-                <div key={goal.id} className="space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">{goal.title}</span>
-                    <span className="text-slate-500">
-                      {currentVal} / {targetVal} {goal.unit}
-                    </span>
+            {activeGoals.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500 space-y-2">
+                <p>No active goals yet.</p>
+                <Link href="/goals" className="text-emerald-600 font-semibold hover:underline">
+                  Create your first goal →
+                </Link>
+              </div>
+            ) : (
+              activeGoals.slice(0, 4).map((goal) => {
+                const currentVal = goal.current_value || 0;
+                const targetVal = goal.target_value || 100;
+                return (
+                  <div key={goal.id} className="space-y-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">{goal.title}</span>
+                      <span className="text-slate-500">
+                        {currentVal} / {targetVal} {goal.unit}
+                      </span>
+                    </div>
+                    <ProgressBar value={currentVal} max={targetVal} />
                   </div>
-                  <ProgressBar value={currentVal} max={targetVal} />
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </Card>
 
-        {/* 5-Person Micro-Squad Widget */}
+        {/* Micro-Squad Widget */}
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center space-x-2">
               <Users className="w-4 h-4 text-emerald-500" />
-              <span>My 5-Person Squad</span>
+              <span>My Squad</span>
             </h3>
-            <Badge variant="emerald">5/6 Active</Badge>
+            <Badge variant="emerald">
+              {INITIAL_SQUADS[0].current_members_count}/{INITIAL_SQUADS[0].max_members} Filled
+            </Badge>
           </div>
 
           <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 {INITIAL_SQUADS[0].name}
               </span>
-              <span className="text-[10px] text-amber-500 font-bold flex items-center space-x-1">
+              <span className="text-[10px] text-amber-500 font-bold flex items-center space-x-1 shrink-0">
                 <Flame className="w-3 h-3 fill-amber-500" />
-                <span>{INITIAL_SQUADS[0].total_squad_streak}d Group Streak</span>
+                <span>{INITIAL_SQUADS[0].total_squad_streak}d Streak</span>
               </span>
             </div>
 
@@ -315,20 +353,23 @@ export default function HomePage() {
             </p>
 
             <div className="flex items-center -space-x-2 pt-1">
-              <Avatar name="Samuel Alemu" src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80" size="sm" />
-              <Avatar name={currentUser.display_name} src={currentUser.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'} size="sm" />
-              <Avatar name="Meron Tadesse" src="https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80" size="sm" />
-              <Avatar name="Hiwot Mengistu" src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80" size="sm" />
-              <div className="w-8 h-8 rounded-full bg-slate-800 border-2 border-slate-900 text-[10px] font-bold text-white flex items-center justify-center">
-                +1
-              </div>
+              {squadMembers.map((m) => (
+                <Avatar key={m.id} name={m.display_name} src={m.avatar_url} size="sm" />
+              ))}
             </div>
 
-            <Link href="/discover" className="block pt-1">
-              <Button size="sm" variant="ghost" className="w-full text-xs text-emerald-600 dark:text-emerald-400">
-                Squad Chat & Daily Checklist ➔
-              </Button>
-            </Link>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <Link href="/messages" className="block">
+                <Button size="sm" variant="primary" className="w-full text-[11px]">
+                  Squad Chat
+                </Button>
+              </Link>
+              <Link href="/discover" className="block">
+                <Button size="sm" variant="ghost" className="w-full text-[11px] text-emerald-600 dark:text-emerald-400">
+                  Browse Squads
+                </Button>
+              </Link>
+            </div>
           </div>
         </Card>
       </div>
@@ -429,10 +470,10 @@ export default function HomePage() {
                     <div className="p-2 bg-blue-50 dark:bg-blue-950/60 rounded-lg border border-blue-500/30 text-blue-800 dark:text-blue-200">
                       <p className="font-bold flex items-center space-x-1">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>AI Pre-Screen: {aiResult ? `${Math.round(aiResult.confidenceScore * 100)}%` : 'Checking...'}</span>
+                        <span>Local File Check: {exifResult ? (exifResult.isValid ? 'Passed' : 'Warning') : 'Checking...'}</span>
                       </p>
                       <p className="text-[10px] text-blue-700 dark:text-blue-300 truncate">
-                        {aiResult?.predictedCategory || 'Verified'}
+                        Client-side metadata check (no AI vision yet)
                       </p>
                     </div>
                   </div>

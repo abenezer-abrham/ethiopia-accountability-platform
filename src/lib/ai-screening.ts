@@ -38,7 +38,7 @@ export async function preScreenProofWithAI(
   let confidenceScore = 0.92;
   let predictedCategory = targetCategory;
   let detectedLabels: string[] = [];
-  let verdict: 'PASS' | 'FLAGGED' | 'REJECTED' = 'PASS';
+  const verdict: 'PASS' | 'FLAGGED' | 'REJECTED' = 'PASS';
   let verdictReason = 'Proof image matches target habit category.';
 
   if (lowerCat.includes('prog') || lowerTitle.includes('code') || lowerTitle.includes('next.js')) {
