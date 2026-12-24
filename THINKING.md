@@ -108,7 +108,8 @@ Specifically, the product delivers:
 - **Real founder photo** — Replace blank founder avatar with your real uploaded photo when ready.
 - **Production ops not yet wired** — Backups, error monitoring (e.g. Sentry), Redis-backed multi-instance rate limiting, real proof-image upload to Supabase Storage with SHA-256 duplicate-photo rejection & mutual vouch-ring detection on the server, and full E2E tests (Playwright) for signup/check-in/vouching remain in Phase 3–5.
 - **Vercel CLI deploy token** from earlier turns returned `Error: Not authorized`.
-- **Static `public/manifest.json` icons** currently point to `/globe.svg` — add proper `192x192` and `512x512` PNG brand icons.
+- **Brand favicon & PWA icons (2026-12-24)**: Replaced the default Vercel `src/app/favicon.ico` and boilerplate SVGs with custom **Egna (እኛ)** brand icons (`src/app/icon.svg`, `src/app/apple-icon.png`, `src/app/favicon.ico`, `public/icon.svg`, `public/icon-192.png`, `public/icon-512.png`) and updated `public/manifest.json` + `public/sw.js`.
+- **Static `public/manifest.json` icons** now point to real PNG brand icons (`/icon-192.png`, `/icon-512.png`).
 - **Untracked proposal files** (`BUSINESS_PROPOSAL.md`, `ONE_PAGE_PROPOSAL.md`, `Egna_*.pdf`) exist in the repo root — decide whether to commit or `.gitignore` them.
 
 ---

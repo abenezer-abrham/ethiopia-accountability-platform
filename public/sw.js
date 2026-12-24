@@ -1,6 +1,6 @@
 // Egna (እኛ) Service Worker — Lightweight App Shell & Offline Fallback
-const CACHE_NAME = 'egna-shell-v1';
-const APP_SHELL = ['/', '/discover', '/launches', '/challenges', '/manifest.json'];
+const CACHE_NAME = 'egna-shell-v2';
+const APP_SHELL = ['/', '/discover', '/launches', '/challenges', '/manifest.json', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
