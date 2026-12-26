@@ -72,6 +72,11 @@ Specifically, the product delivers:
   - Added mandatory `THINKING.md` rule in `AGENTS.md`.
   - Updated `docs/PROJECT_STATUS.md`, `docs/DATABASE.md`, and `docs/SECURITY.md` to match the real codebase.
 
+### Completed in Third Pass (2026-12-26 — 3 Targeted UI/Auth Repairs)
+- **Landing Log In link (`src/app/page.tsx`)**: Fixed `<Link href="/home">` → `<Link href="/login">` on the navbar **Log In** button.
+- **Messaging sender identity (`src/app/messages/page.tsx`)**: Eliminated stale `selectedUser` / `'me'` catch-all bug so users can never accidentally message as or chat with themselves; locked sends strictly to `currentUser.id`, labeled sender on every bubble, showed `Signed in as` / `Sending as` identity banners, and switched block state to per-user `blockedMap`.
+- **Check-in modal viewport height (`src/components/ui/Dialog.tsx`, `src/app/home/page.tsx`)**: Changed `Dialog` to `max-h-[calc(100dvh-1.5rem)] sm:max-h-[85dvh]` with `flex-1 min-h-0 overflow-y-auto overscroll-contain` and a pinned `footer` prop so Cancel & Check-In buttons stay visible without zooming out.
+
 ### Completed in Second Pass (2026-12-24 — Trust, Honesty, UX & Legal Readiness)
 - **Demo honesty & auth UX**: Added persistent **"Demo data preview"** banner across `AppShell.tsx` whenever Supabase is not configured; relabeled `"Log In"` to **"Try Demo Preview"** in demo mode (no silent login pretending to be real auth); changed `"Production Alpha"` badge to `"Demo Preview"`.
 - **Launches trust cleanup (`src/lib/store.ts`, `src/app/launches/page.tsx`)**: Removed all fake ETB prices (500 / 200 ETB), fake backer counts (48 / 7 / 23 / 11 → `0`), `"100% Verified Creators"` claim, and unauthorized `"Official certificate from ASTU Cybersecurity Club"` wording. Turned off payments (`payments_enabled: false`), added explicit **Sample** badges on concept placeholders, and kept **LearnAll** labeled as a free early preview.

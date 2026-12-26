@@ -24,7 +24,7 @@ export default function LandingPage() {
         </div>
 
         <div className="flex items-center space-x-4">
-          <Link href="/home">
+          <Link href="/login">
             <Button variant="ghost" className="text-slate-300 hover:text-white">
               Log In
             </Button>

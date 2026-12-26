@@ -419,8 +419,22 @@ export default function HomePage() {
         isOpen={!!selectedRoutine}
         onClose={() => setSelectedRoutine(null)}
         title={selectedRoutine ? `${t.checkinModal.title}: ${selectedRoutine.title}` : t.checkinModal.title}
+        footer={
+          <div className="flex justify-end space-x-3">
+            <Button variant="outline" onClick={() => setSelectedRoutine(null)}>
+              {t.checkinModal.cancelButton}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleCompleteCheckin}
+              leftIcon={<CheckCircle2 className="w-4 h-4" />}
+            >
+              {t.checkinModal.confirmButton}
+            </Button>
+          </div>
+        }
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <p className="text-xs text-slate-500 leading-relaxed">
             {t.checkinModal.subtitle}
           </p>
@@ -430,6 +444,7 @@ export default function HomePage() {
             placeholder={t.checkinModal.notePlaceholder}
             value={checkinNote}
             onChange={(e) => setCheckinNote(e.target.value)}
+            rows={2}
           />
 
           {/* Photo Proof Upload with Real-time Compression */}
@@ -438,14 +453,14 @@ export default function HomePage() {
               {t.checkinModal.proofUploadLabel}
             </label>
 
-            <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:border-emerald-500 transition-colors bg-slate-50/50 dark:bg-slate-800/30">
+            <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-3 text-center hover:border-emerald-500 transition-colors bg-slate-50/50 dark:bg-slate-800/30">
               {compressionResult ? (
-                <div className="space-y-3">
-                  <div className="relative rounded-lg overflow-hidden max-h-48 border border-slate-200 dark:border-slate-700 mx-auto w-fit">
+                <div className="space-y-2.5">
+                  <div className="relative rounded-lg overflow-hidden max-h-40 border border-slate-200 dark:border-slate-700 mx-auto w-fit">
                     <img
                       src={compressionResult.dataUrl}
                       alt="Compressed proof"
-                      className="max-h-48 object-contain"
+                      className="max-h-40 object-contain"
                     />
                     {isFaceBlurred && (
                       <span className="absolute top-2 right-2 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
@@ -516,7 +531,7 @@ export default function HomePage() {
           </div>
 
           {/* Visibility / Micro-Squad Audience Selector */}
-          <div className="p-3 bg-slate-100 dark:bg-slate-800/60 rounded-xl space-y-2">
+          <div className="p-2.5 bg-slate-100 dark:bg-slate-800/60 rounded-xl space-y-2">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
               Audience & Micro-Squad Sharing
             </span>
@@ -555,19 +570,6 @@ export default function HomePage() {
                 🔒 Only Me
               </button>
             </div>
-          </div>
-
-          <div className="flex justify-end space-x-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <Button variant="outline" onClick={() => setSelectedRoutine(null)}>
-              {t.checkinModal.cancelButton}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleCompleteCheckin}
-              leftIcon={<CheckCircle2 className="w-4 h-4" />}
-            >
-              {t.checkinModal.confirmButton}
-            </Button>
           </div>
         </div>
       </Dialog>
